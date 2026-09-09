@@ -23,11 +23,11 @@ jobs:
 
       - name: Review dependency changes (pull request)
         if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v5
 
       - name: Review dependency changes (push)
         if: github.event_name == 'push'
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v5
         with:
           base-ref: ${{ github.event.before }}
           head-ref: ${{ github.sha }}
