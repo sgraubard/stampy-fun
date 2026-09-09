@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # dependency-review-action diffs base-ref vs head-ref on push events;
           # both commits must be present locally, so fetch full history.
