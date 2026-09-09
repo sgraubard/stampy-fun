@@ -1,0 +1,42 @@
+name: Bug report
+description: Report a defect in the application, infrastructure, or repository automation.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Describe the problem and the expected behavior.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - label: Node
+        - label: React
+        - label: Chakra UI
+        - label: Vite
+        - label: Docker
+        - label: Terraform
+        - label: Azure hosting
+        - label: GitHub Actions
+        - label: Documentation or repository guardrails
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Provide the steps, commands, or workflow context needed to reproduce the issue.
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: Describe user impact, deployment impact, or blocked work.

@@ -1,0 +1,204 @@
+name: Required checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Both jobs locate the scaffolded app directory via a `.stampy-app-dir`
+# marker written by `scripts/scaffold.sh`. Falls back to the repo root if
+# `package.json` lives there, and passes trivially on the bare template
+# (no app present yet) so the org ruleset's required checks stay green.
+
+jobs:
+  unit-tests:
+    name: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Locate app directory
+        id: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=""
+          if [[ -f .stampy-app-dir ]]; then
+            candidate="$(tr -d '[:space:]' < .stampy-app-dir)"
+            if [[ -n "$candidate" && -f "$candidate/package.json" ]]; then
+              dir="$candidate"
+            fi
+          fi
+          if [[ -z "$dir" && -f package.json ]]; then
+            dir="."
+          fi
+          if [[ -z "$dir" ]]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No package.json found; skipping (template repo without a scaffolded app)."
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "dir=$dir"  >> "$GITHUB_OUTPUT"
+            echo "Resolved app directory: $dir"
+          fi
+
+      - name: Set up Node
+        if: steps.app.outputs.found == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ${{ steps.app.outputs.dir }}/package-lock.json
+
+      - name: Install dependencies
+        if: steps.app.outputs.found == 'true'
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: npm ci
+
+      - name: Run unit tests
+        if: steps.app.outputs.found == 'true'
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: npm test --if-present -- --run
+
+      - name: No app present – skipping unit tests
+        if: steps.app.outputs.found != 'true'
+        run: echo "Template repo without a scaffolded app; required check passes trivially."
+
+  wcag-2-2-aa:
+    name: wcag-2.2-aa
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Locate app directory
+        id: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=""
+          if [[ -f .stampy-app-dir ]]; then
+            candidate="$(tr -d '[:space:]' < .stampy-app-dir)"
+            if [[ -n "$candidate" && -f "$candidate/package.json" ]]; then
+              dir="$candidate"
+            fi
+          fi
+          if [[ -z "$dir" && -f package.json ]]; then
+            dir="."
+          fi
+          if [[ -z "$dir" ]]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No package.json found; skipping (template repo without a scaffolded app)."
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "dir=$dir"  >> "$GITHUB_OUTPUT"
+            echo "Resolved app directory: $dir"
+          fi
+
+      - name: Set up Node
+        if: steps.app.outputs.found == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ${{ steps.app.outputs.dir }}/package-lock.json
+
+      - name: Install dependencies
+        if: steps.app.outputs.found == 'true'
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: npm ci
+
+      - name: Build app
+        if: steps.app.outputs.found == 'true'
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: npm run build
+
+      - name: Prepare accessibility runner
+        if: steps.app.outputs.found == 'true'
+        run: |
+          mkdir -p /tmp/wcag-runner
+          cd /tmp/wcag-runner
+          npm init -y
+          npm install playwright@1.61.0 @axe-core/playwright@4.11.3
+          cat > scan.mjs <<'NODE'
+          import { chromium } from 'playwright';
+          import AxeBuilder from '@axe-core/playwright';
+
+          const url = process.env.TARGET_URL;
+          const label = process.env.SCAN_LABEL || url;
+          if (!url) {
+            console.error('TARGET_URL is required');
+            process.exit(2);
+          }
+
+          const browser = await chromium.launch({ headless: true });
+          const context = await browser.newContext();
+          const page = await context.newPage();
+          try {
+            await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+            await page.waitForLoadState('load', { timeout: 60000 });
+            const results = await new AxeBuilder({ page })
+              .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+              .analyze();
+
+            if (results.violations.length === 0) {
+              console.log(`PASS ${label}: 0 WCAG 2.2 AA violations`);
+              process.exit(0);
+            }
+
+            console.error(`FAIL ${label}: ${results.violations.length} WCAG 2.2 AA violation(s)`);
+            for (const violation of results.violations) {
+              console.error('---');
+              console.error(`${violation.id} [${violation.impact ?? 'unknown'}] ${violation.help}`);
+              console.error(`  ${violation.helpUrl}`);
+              for (const node of violation.nodes.slice(0, 5)) {
+                console.error(`  selector: ${node.target.join(' ')}`);
+                if (node.failureSummary) {
+                  console.error(`  ${node.failureSummary.replace(/\n/g, ' ')}`);
+                }
+              }
+              if (violation.nodes.length > 5) {
+                console.error(`  ...and ${violation.nodes.length - 5} more node(s)`);
+              }
+            }
+            process.exit(1);
+          } finally {
+            await context.close();
+            await browser.close();
+          }
+          NODE
+
+      - name: Install Chromium for accessibility scans
+        if: steps.app.outputs.found == 'true'
+        run: |
+          cd /tmp/wcag-runner
+          npx playwright install --with-deps chromium
+
+      - name: Scan app for WCAG 2.2 AA compliance
+        if: steps.app.outputs.found == 'true'
+        working-directory: ${{ steps.app.outputs.dir }}
+        run: |
+          npx --no-install vite preview --host 127.0.0.1 --port 4173 --strictPort >/tmp/preview.log 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for _ in $(seq 1 120); do
+            if curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:4173/ | grep -qE '^(200|301|302)$'; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" -ne 1 ]]; then
+            echo "Preview server failed to become ready on port 4173"
+            cat /tmp/preview.log
+            exit 1
+          fi
+          TARGET_URL=http://127.0.0.1:4173 SCAN_LABEL=app node /tmp/wcag-runner/scan.mjs
+
+      - name: No app present – skipping accessibility scan
+        if: steps.app.outputs.found != 'true'
+        run: echo "Template repo without a scaffolded app; required check passes trivially."

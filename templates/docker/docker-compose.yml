@@ -1,0 +1,25 @@
+# docker-compose.yml – local development and integration testing only.
+# For production, the Docker image is built and pushed in the deploy workflow.
+
+services:
+  app:
+    build:
+      context: .
+      target: build
+    volumes:
+      - .:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    environment:
+      - NODE_ENV=development
+    command: npm run dev -- --host
+
+  app-preview:
+    build:
+      context: .
+      target: serve
+    ports:
+      - "8080:80"
+    profiles:
+      - preview

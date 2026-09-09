@@ -1,0 +1,36 @@
+name: Feature request
+description: Propose a change to the application, infrastructure, or repository guardrails.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Describe the change you want and the problem it solves.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: area
+    attributes:
+      label: Relevant area
+      options:
+        - label: Node
+        - label: React
+        - label: Chakra UI
+        - label: Vite
+        - label: Docker
+        - label: Terraform
+        - label: Azure hosting
+        - label: GitHub Actions
+        - label: Documentation or repository guardrails
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe the preferred solution, alternatives, and rollout concerns.
+    validations:
+      required: true
